@@ -1,0 +1,1518 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Globe, Sun, Moon, MessageCircle, ChevronDown, ChevronUp, User, Play, Book, Search, Send, Menu, X, Cpu, Briefcase, DollarSign, Gift, Heart, MapPin, CheckCircle, FileText, XCircle, Zap, Lock, Activity, Eye, ExternalLink, Link as LinkIcon, BarChart3, Leaf, Building, FileSearch, ArrowLeft, Youtube, Loader2, Award } from 'lucide-react';
+
+// --- Firebase Imports ---
+import { initializeApp } from "firebase/app";
+import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "firebase/auth";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, increment, onSnapshot, collection } from "firebase/firestore";
+
+// --- Firebase Initialization (Safe Mode) ---
+let app, auth, db;
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+try {
+  if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+    const firebaseConfig = JSON.parse(__firebase_config);
+    app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+  } else {
+    console.warn("Firebase config not found. Running in offline mode.");
+  }
+} catch (e) {
+  console.error("Firebase initialization failed:", e);
+}
+
+// --- Data & Constants ---
+const themeClasses = {
+  dark: {
+    bg: "bg-slate-900",
+    text: "text-white",
+    card: "bg-slate-800/80 border-slate-700 backdrop-blur-md", 
+    primary: "text-cyan-400",
+    accent: "bg-blue-600 hover:bg-blue-700",
+    nav: "bg-slate-900/80 backdrop-blur-lg border-b border-slate-700" 
+  },
+  light: {
+    bg: "bg-blue-50",
+    text: "text-slate-900",
+    card: "bg-white/80 border-blue-200 shadow-lg backdrop-blur-md", 
+    primary: "text-blue-700",
+    accent: "bg-blue-600 hover:bg-blue-700 text-white",
+    nav: "bg-white/80 backdrop-blur-lg border-b border-blue-100" 
+  }
+};
+
+const translations = {
+  zh: {
+    nav: {
+      home: "首頁",
+      job: "職位介紹",
+      team: "團隊介紹",
+      glossary: "知識庫",
+      faq: "問答互動",
+      references: "參考資源"
+    },
+    home: {
+      title: "鴻海科技集團",
+      subtitle: "開創未來，定義科技",
+      cta: "探索職涯機會"
+    },
+    job: {
+      title: "熱門職缺",
+      subtitle: "加入我們，共同定義未來科技",
+      viewDetails: "查看詳情",
+      options: {
+        jd: "工作內容 (Job Description)",
+        cb: "薪資福利 (Compensation & Benefits)",
+        ska: "能力與特質 (SKA)"
+      },
+      jobs: [
+        {
+          id: "pm-mpm",
+          title: "PM/MPM 專案管理（資深）專員",
+          location: "新竹 / 土城",
+          tags: ["Full-time", "Senior Level", "Management"],
+          summary: "負責產品專案全生命週期管理，作為客戶與工程團隊的關鍵橋樑。",
+          jd: {
+            title: "工作內容",
+            items: [
+              { header: "產品專案進度控管、協調、管理", content: "追蹤各階段進度（設計、開發、採購...）並訂定計劃；依時程表更新專案狀態（如甘特圖）；協調跨部門確保專案如期完成。" },
+              { header: "客戶需求與文件處理", content: "RFI (Request For Information)、RFQ (Request For Quotation) 整理與回覆。" },
+              { header: "與客戶應對", content: "需全英文簡報及溝通；配合業務至國外會見客戶；解決客戶遇到的技術或進度問題，並進行工程端產品驗證。" }
+            ]
+          },
+          cb: {
+            title: "薪資與福利",
+            items: [
+              { header: "薪資獎金", content: "經常性薪資達 4 萬元或以上；包含三節禮金、年終禮金、績效獎金。" },
+              { header: "健康照護", content: "年度健檢及牙齒保健；駐廠醫師、物理師和營養師免費諮詢；員工協助方案(EAP)、母性健康保護。" },
+              { header: "優質福利", content: "餐費補助、社團活動、育兒津貼、友善職場、生日/結婚禮金與喪葬慰問金、年終活動與摸彩。" }
+            ]
+          },
+          ska: {
+            title: "技能、知識與態度",
+            items: [
+              { 
+                header: "Knowledge (專業知識)", 
+                content: [
+                  "1. EMS製造業與工廠製程知識",
+                  "2. OEM/ODM行業知識",
+                  "3. 供應鏈與ERP系統"
+                ] 
+              },
+              { 
+                header: "Skill (專業技能)", 
+                content: [
+                  "1. 專案管理能力",
+                  "2. 商務英文溝通技能",
+                  "3. 客户需求管理能力",
+                  "4. 商務談判及溝通能力",
+                  "5. 文書及簡報 (Msoffice, PPT)",
+                  "6. 問題解決能力"
+                ] 
+              },
+              { 
+                header: "Attitude (工作態度)", 
+                content: [
+                  "1. 主動積極、負責任",
+                  "2. 良好團隊合作",
+                  "3. 多工處理態度",
+                  "4. 持續學習及自我提升",
+                  "5. 專業溝通態度"
+                ] 
+              }
+            ]
+          }
+        },
+        {
+          id: "ai-eng",
+          title: "AI 演算法工程師",
+          location: "台北 / 高雄",
+          tags: ["Full-time", "R&D", "3+3 Strategy"],
+          summary: "參與鴻海 '3+3' 戰略轉型，開發下一代電動車與機器人 AI 系統。",
+          jd: {
+            title: "工作內容",
+            items: [
+              { header: "演算法開發", content: "設計並優化電腦視覺與自然語言處理模型，應用於自動駕駛場景。" },
+              { header: "系統整合", content: "將 AI 模型部署至邊緣運算裝置，優化推論效能。" },
+              { header: "跨國合作", content: "與全球研發團隊合作，參與開源專案與技術發表。" }
+            ]
+          },
+          cb: {
+            title: "薪資與福利",
+            items: [
+              { header: "具競爭力的薪資", content: "優於業界的薪資結構與專利研發獎金。" },
+              { header: "全球輪調", content: "提供完整的教育訓練與海外派駐機會。" },
+              { header: "生活平衡", content: "彈性工時、員工餐廳、健身中心與舒壓按摩服務。" }
+            ]
+          }
+        }
+      ]
+    },
+    team: {
+      title: "我們的團隊",
+      subtitle: "點擊成員查看個人詳細介紹",
+      videoPlaceholder: "個人介紹影片",
+      resume: "查看履歷 (RESUME)",
+      close: "關閉"
+    },
+    glossary: {
+      title: "術語與知識庫",
+      searchPlaceholder: "搜尋術語...",
+      terms: [
+        { 
+            term: "消費性電子 (Consumer Electronics)", 
+            def: "面向一般大眾、以日常生活應用為主的電子產品。共同特色是更新速度快、需求受季節與流行影響大、產品生命週期短。\n常見產品：智慧型手機、筆電/平板、智慧手錶/耳機、電視/智慧家電、遊戲機/相機等。" 
+        },
+        { 
+            term: "PM (Product Manager) 產品經理", 
+            def: "負責決定「做什麼產品」與「為什麼做」。核心在於做出「市場需要且具價值」的產品。主要職責包含市場與使用者需求分析、產品規劃、跨部門協作、產品生命週期管理及數據導向決策。" 
+        },
+        { 
+            term: "PJM (Project Manager) 專案經理", 
+            def: "負責「如何把事情做到位、按時、按預算完成」。控管專案順利完成，確保進度、品質、預算都符合要求。主要職責包含專案規劃、跨部門協作、進度追蹤與風險管理、成本與品質控管及溝通。" 
+        },
+        { 
+            term: "RFI / RFQ", 
+            def: "RFI (Request For Information)：採購過程中用來徵求供應商意見的文件，幫助明確化需求以降低風險。\nRFQ (Request For Quotation)：招標或要求供應商報價前使用的文件。" 
+        },
+        { 
+            term: "ERP (Enterprise Resource Planning)", 
+            def: "一套整合性的企業管理系統，連結財務、採購、供應鏈、製造、HR 等核心流程。透過單一資料架構統一資訊來源，避免落差並確保透明度，是企業數位化與智慧營運的核心基礎架構。" 
+        },
+        { 
+            term: "EMS (Electronics Manufacturing Services)", 
+            def: "電子製造服務代工模式，提供從產品設計、零部件採購、製造、測試、包裝到物流與供應鏈管理的一站式服務。協助客戶將設計理念快速轉化為產品，高效滿足市場需求。" 
+        },
+        { 
+            term: "EAP (Employee Assistance Program)", 
+            def: "員工協助方案，旨在發現並協助員工解決可能影響工作效能的個人問題（如健康、家庭、情緒、法律等），同時積極協助組織建立溫馨關懷的工作情境，提升整體士氣與效能。" 
+        },
+        { term: "3+3 戰略", def: "鴻海的核心轉型策略，鎖定三大未來產業（電動車、數位健康、機器人）與三大核心技術（人工智慧、半導體、新世代通訊）。" },
+        { term: "MIH 聯盟", def: "鴻海發起的電動車開放平台聯盟，致力於標準化、模組化，降低電動車開發門檻。" },
+        { term: "BOL 模式", def: "Build-Operate-Localize（營運本地化），鴻海在全球佈局的合作模式，強調與在地夥伴共榮。" },
+        { term: "Industry 4.0", def: "利用物聯網、大數據與 AI 技術，實現智慧製造與燈塔工廠（Lighthouse Factory）。" },
+        { term: "OEM / ODM / OBM", def: "OEM (代工生產)、ODM (設計加工)、OBM (自有品牌)。代表製造商與品牌商之間不同層次的合作與價值鏈關係。" }
+      ]
+    },
+    faq: {
+      title: "常見問題 & AI 互動問答",
+      chatPlaceholder: "詢問關於鴻海的任何問題...",
+      send: "發送",
+      botName: "鴻海招募助手 (Gemini AI)",
+      faqs: [
+        { 
+          q: "此職務在專案管理流程中偏向哪個階段？需具備哪些交付物能力？", 
+          a: "此職位主要負責產品專案開發與執行階段的整體協調。工作內容包含針對設計、採購與工程驗證時程進行追蹤，並根據進度更新甘特圖與專案狀態報告，確保時程與資源配置維持在可控範圍內。此外，須持續盤點潛在風險並提出因應方案，使利害關係人能即時掌握專案健康度。\n\n在交付物方面，需能產出具結構性的專案報告、風險紀錄與跨部門整合文件，同時保持資訊一致與透明。此職務本質上為跨部門與客戶溝通的橋接者，因此必須具備清楚轉譯資訊、整合意見並推動決策行動的能力。" 
+        },
+        { 
+          q: "英文溝通是否僅限於簡報？實際執行時會遇到哪些挑戰？", 
+          a: "英文溝通不僅侷限於正式簡報或書面資料，更常見的是處理國外客戶對進度與技術的即時詢問。當專案出現延遲或變更需求時，需以英文快速釐清問題、統整內部團隊意見並回覆可行策略，避免期待落差影響合作關係。\n\n此職務的挑戰並非語言本身，而是在壓力下維持清晰邏輯、建立信任並有效管理資訊差距。能以英文進行精準表達、理性協商與情境判斷，是確保專案穩定推進與維持客戶信心的核心能力。" 
+        },
+        { 
+          q: "ERP 與財務（Financials）之間的關係與差異為何？", 
+          a: "ERP 與財務軟體密切相關，但兩者涵蓋範圍不同。財務（Financials）為 ERP 的核心模組之一，主要負責財務報導、應收付帳款、帳務處理與合規管理，著重於「企業財務的正確性與法規遵循」。\n\n相對地，ERP 系統則整合更廣泛的端到端流程，包含採購、製造、供應鏈、資產管理、專案管理、人資等業務活動。ERP 透過中央資料庫將財務模組與其他流程連結，使財務數據能自動從作業端取得來源，以支援更高層次的營運透明度與決策品質。" 
+        },
+        { 
+          q: "EMS代工與OEM有什麼不同？", 
+          a: "OEM（Original Equipment Manufacturer）：通常只負責按照客戶設計進行生產。\nEMS（Electronics Manufacturing Services）：除了製造，還提供設計支援、零部件採購、測試、包裝、物流與供應鏈管理等完整服務。\n\nEMS 的範圍更廣，屬於「一站式解決方案」。" 
+        },
+        { 
+          q: "為什麼品牌公司會選擇EMS代工？", 
+          a: "1. 降低成本：不用投資工廠與設備。\n2. 縮短上市時間：EMS能快速量產。\n3. 專注核心業務：品牌公司可專注研發與行銷。\n4. 全球化支持：EMS通常在多地設廠，能支援跨國市場。" 
+        },
+        { 
+          q: "產品經理（PM）與專案經理（PJM）最大的差別是什麼？", 
+          a: "產品經理（PM）以市場與使用者為中心，負責定義產品願景、策略、功能優先順序與產品生命週期，目標是確保產品「有市場價值且能解決使用者問題」。\n\n專案經理（PJM）則以執行與交付為中心，負責時程、成本、資源、風險控管與品質驗收，目標是確保專案「按時、按質、按預算完成」。\n\n實務上 PM 常主導「做什麼」與「為誰做」，PJM 主導「怎麼做」與「何時完成」，兩者需要密切協作：PM 提供需求與優先順序，PJM 將其轉成可執行的計畫並管理落地過程。" 
+        },
+        { 
+          q: "商務英文對 PM 重要嗎？", 
+          a: "非常重要，尤其在 OEM/ODM 與國際供應鏈環境。商務英文能力影響 PM 在客戶需求確認、技術規格溝通、合約條款協商與跨國電話會議中的效率與精準度。實務上，良好的商務英文能減少誤解（例如規格細節、驗收條件），縮短溝通回合數，並讓 PM 在談判交期或價格時更有主導力。" 
+        },
+        { 
+          q: "PM 在 OEM/ODM 產業中的角色有什麼特別之處？", 
+          a: "在 OEM/ODM 環境下，PM 必須同時兼具客戶代表與工廠協調者的角色：理解客戶品牌需求（外觀、功能、成本限制）並把它轉成可製造的規格，同時也要顧及製造端（治具、測試流程、材料取得與產能）能否實際執行。\n\n具體工作包括：管理打樣（prototype）、驗證測試（DVT、EVT、PVT）、變更控管（ECR/ECN）與量產導入（MP）。若處理不當，常見風險包含成本暴增、量產品質波動或被迫延後出貨；因此 PM 在 OEM/ODM 情境須更頻繁地與採購、品保、製造線溝通並跟進 ERP 的庫存/採購狀態。" 
+        },
+        { 
+          q: "成為科技業的產品經理需要哪些專業知識？", 
+          a: "在科技產業，產品經理需要全面掌握產品生命周期，從需求分析到功能規劃皆能統籌。他必須具備市場與用戶研究能力，能洞察趨勢與競爭並轉化為策略；同時熟悉敏捷或 Scrum 等專案管理方法，以推動跨部門合作。\n\n商業與財務基礎也是必備，確保能進行成本控制與 ROI(投資報酬率)評估。雖然不一定要會寫程式，但仍需具備基本技術知識，能與工程師有效溝通並理解軟體、雲端與數據的核心原理。" 
+        }
+      ]
+    },
+    references: {
+      title: "參考資源",
+      subtitle: "本專案內容參考來源與延伸閱讀",
+      visit: "前往網站",
+      links: [
+        { title: "104 人力銀行職缺", desc: "PM/MPM 專案管理（資深）專員職位詳細說明與應徵管道。", url: "https://www.104.com.tw/job/5z7to?jobsource=joblist_search", icon: <Briefcase /> },
+        { title: "鴻海全球官網", desc: "Hon Hai Technology Group 官方網站，提供最新消息與集團概況。", url: "https://www.honhai.com/zh-tw", icon: <Globe /> },
+        { title: "威煦軟體 (參考資料)", desc: "相關職場管理與法規資訊參考來源。", url: "https://tw.weii.com.tw/h/DataDetail?key=3jf8r&cont=417349", icon: <FileSearch /> },
+        { title: "國家中醫藥研究所", desc: "健康照護福利與相關醫療資訊參考。", url: "https://www.nricm.edu.tw/p/405-1000-6805,c313.php", icon: <Building /> }
+      ]
+    }
+  }
+  ,
+  en: {
+    nav: {
+      home: "Home",
+      job: "Careers",
+      team: "Our Team",
+      glossary: "Knowledge Base",
+      faq: "FAQ & Q&A",
+      references: "References"
+    },
+    home: {
+      title: "Foxconn Technology Group",
+      subtitle: "Innovating the Future",
+      cta: "Explore Careers"
+    },
+    job: {
+      title: "Open Positions",
+      subtitle: "Join us to define the future of technology",
+      viewDetails: "View Details",
+      options: {
+        jd: "Job Description",
+        cb: "Compensation & Benefits",
+        ska: "SKA (Skills, Knowledge, Attitude)"
+      },
+      jobs: [
+        {
+          id: "pm-mpm",
+          title: "PM/MPM Project Management Specialist",
+          location: "Hsinchu / Tu-cheng",
+          tags: ["Full-time", "Senior Level", "Management"],
+          summary: "Manage product project lifecycle, acting as the key bridge between clients and engineering teams.",
+          jd: {
+            title: "Job Description",
+            items: [
+              { header: "Project Control & Management", content: "Track progress (Design, Dev, Procurement) and planning; Update status via Gantt charts; Coordinate cross-functional teams." },
+              { header: "Client Requirements & Documentation", content: "Handle RFI (Request For Information) and RFQ (Request For Quotation)." },
+              { header: "Client Interaction", content: "English presentations required; Overseas travel for client meetings; Solve technical/schedule issues and perform product verification." }
+            ]
+          },
+          cb: {
+            title: "Compensation & Benefits",
+            items: [
+              { header: "Salary & Bonuses", content: "Regular salary 40k+ TWD; Holiday gifts, Year-end bonus, Performance bonus." },
+              { header: "Health Care", content: "Annual checkups & dental care; Onsite doctors, physios, nutritionists; EAP & Maternity protection." },
+              { header: "Benefits", content: "Meal allowance, Clubs, Childcare subsidy, Friendly workplace, Event prizes." }
+            ]
+          },
+          ska: {
+             title: "SKA (Skills, Knowledge, Attitude)",
+             items: [
+               { header: "Knowledge", content: ["EMS & Factory Process", "OEM/ODM Industry", "Supply Chain & ERP"] },
+               { header: "Skill", content: ["Project Management", "Business English", "Client Req. Management", "Negotiation", "Documentation", "Problem Solving"] },
+               { header: "Attitude", content: ["Proactive", "Teamwork", "Multi-tasking", "Continuous Learning", "Professional Communication"] }
+             ]
+          }
+        },
+        {
+          id: "ai-eng",
+          title: "AI Algorithm Engineer",
+          location: "Taipei / Kaohsi",
+          tags: ["Full-time", "R&D", "3+3 Strategy"],
+          summary: "Join the '3+3' transformation strategy, developing next-gen EV and robotics AI systems.",
+          jd: {
+            title: "Job Description",
+            items: [
+              { header: "Algorithm Development", content: "Design and optimize CV and NLP models for autonomous driving." },
+              { header: "System Integration", content: "Deploy AI models to edge devices and optimize inference performance." },
+              { header: "Global Collaboration", content: "Work with global R&D teams on open source projects and publications." }
+            ]
+          },
+          cb: {
+            title: "Compensation & Benefits",
+            items: [
+              { header: "Competitive Salary", content: "Superior salary structure and patent bonuses." },
+              { header: "Global Rotation", content: "Comprehensive training and overseas assignment opportunities." },
+              { header: "Work-Life Balance", content: "Flexible hours, Staff cafeteria, Gym, and Massage services." }
+            ]
+          }
+        }
+      ]
+    },
+    team: {
+      title: "Our Team",
+      subtitle: "Click on a member to view their video and resume",
+      videoPlaceholder: "Intro Video",
+      resume: "View RESUME",
+      close: "Close"
+    },
+    glossary: {
+      title: "Glossary & Knowledge Base",
+      searchPlaceholder: "Search terms...",
+      terms: [
+        { 
+            term: "Consumer Electronics", 
+            def: "Electronic equipment intended for everyday use. Characterized by fast updates and short lifecycles. Products: Smartphones, Laptops, Smart Watches, TVs, Consoles." 
+        },
+        { 
+            term: "PM (Product Manager)", 
+            def: "Responsible for defining 'what to build' and 'why'. Focuses on creating valuable products. Responsibilities: Market research, roadmap, cross-functional collaboration, lifecycle management." 
+        },
+        { 
+            term: "PJM (Project Manager)", 
+            def: "Responsible for 'how to execute'. Controls project to ensure completion on time and within budget. Responsibilities: Planning, scheduling, risk management, quality control." 
+        },
+        { 
+            term: "RFI / RFQ", 
+            def: "RFI (Request For Information): Gather info from suppliers to clarify needs. RFQ (Request For Quotation): Request price quotes and bidding." 
+        },
+        { 
+            term: "ERP (Enterprise Resource Planning)", 
+            def: "Integrated management system connecting finance, procurement, supply chain, manufacturing, and HR. Unifies data sources to ensure transparency." 
+        },
+        { 
+            term: "EMS (Electronics Manufacturing Services)", 
+            def: "Manufacturing model providing one-stop services from design, procurement, manufacturing, to logistics. Helps clients turn concepts into products efficiently." 
+        },
+        { 
+            term: "EAP (Employee Assistance Program)", 
+            def: "Workplace program assisting employees with personal problems (health, family, legal) to improve performance and build a supportive environment." 
+        },
+        { term: "3+3 Strategy", def: "Foxconn's core strategy targeting 3 industries (EV, Digital Health, Robotics) and 3 technologies (AI, Semiconductor, Next-gen Comm)." },
+        { term: "MIH Alliance", def: "An open EV platform alliance initiated by Foxconn to standardize and modularize EV development." },
+        { term: "BOL Model", def: "Build-Operate-Localize. Foxconn's global cooperation model emphasizing mutual prosperity with local partners." },
+        { term: "Industry 4.0", def: "Smart manufacturing utilizing IoT, Big Data, and AI to achieve Lighthouse Factory status." },
+        { term: "OEM / ODM / OBM", def: "Manufacturing models: OEM (Original Equipment), ODM (Original Design), OBM (Original Brand)." }
+      ]
+    },
+    faq: {
+      title: "FAQ & AI Chat",
+      chatPlaceholder: "Ask anything about Foxconn...",
+      send: "Send",
+      botName: "Foxconn Recruiter (Gemini AI)",
+      faqs: [
+        { 
+          q: "Which stage of the project management process does this role focus on? What deliverable skills are required?", 
+          a: "This role primarily focuses on the overall coordination during the product project development and execution phases. Responsibilities include tracking schedules for design, procurement, and engineering verification, updating Gantt charts and project status reports based on progress, and ensuring schedule and resource allocation remain within control. Additionally, continuous risk assessment and proposing mitigation plans are required to keep stakeholders informed of project health.\n\nRegarding deliverables, you need to produce structured project reports, risk logs, and cross-departmental integration documents while maintaining information consistency and transparency. Essentially, this role acts as a bridge for communication between departments and clients, requiring the ability to clearly translate information, consolidate opinions, and drive decision-making actions." 
+        },
+        { 
+          q: "Is English communication limited to presentations? What challenges might arise during execution?", 
+          a: "English communication is not limited to formal presentations or written materials; it more commonly involves handling immediate inquiries from foreign clients regarding progress and technical issues. When project delays or requirement changes occur, you need to quickly clarify issues in English, consolidate internal team opinions, and reply with feasible strategies to avoid expectation gaps affecting the partnership.\n\nThe challenge of this role is not the language itself, but maintaining clear logic under pressure, building trust, and effectively managing information gaps. Precise expression, rational negotiation, and situational judgment in English are core capabilities for ensuring stable project advancement and maintaining client confidence." 
+        },
+        { 
+          q: "What is the relationship and difference between ERP and Financials?", 
+          a: "ERP and financial software are closely related, but they cover different scopes. Financials is one of the core modules of ERP, primarily responsible for financial reporting, accounts receivable/payable, accounting processing, and compliance management, focusing on 'corporate financial accuracy and regulatory compliance.'\n\nIn contrast, an ERP system integrates broader end-to-end processes, including procurement, manufacturing, supply chain, asset management, project management, and HR. ERP links the financial module with other processes via a central database, allowing financial data to automatically source from operations, supporting higher-level operational transparency and decision quality." 
+        },
+        { 
+          q: "What is the difference between EMS and OEM?", 
+          a: "OEM (Original Equipment Manufacturer): Typically only responsible for manufacturing according to the client's design.\nEMS (Electronics Manufacturing Services): In addition to manufacturing, it provides comprehensive services such as design support, component procurement, testing, packaging, logistics, and supply chain management.\n\nEMS has a broader scope and is considered a 'one-stop solution'." 
+        },
+        { 
+          q: "Why do brand companies choose EMS?", 
+          a: "1. Cost Reduction: No need to invest in factories and equipment.\n2. Faster Time-to-Market: EMS allows for rapid mass production.\n3. Focus on Core Business: Brand companies can focus on R&D and marketing.\n4. Global Support: EMS usually has factories in multiple locations to support international markets." 
+        },
+        { 
+          q: "What is the biggest difference between a Product Manager (PM) and a Project Manager (PJM)?", 
+          a: "Product Manager (PM) focuses on the market and users, responsible for defining product vision, strategy, feature prioritization, and product lifecycle, aiming to ensure the product 'has market value and solves user problems.'\n\nProject Manager (PJM) focuses on execution and delivery, responsible for schedule, cost, resources, risk control, and quality acceptance, aiming to ensure the project is 'completed on time, on quality, and on budget.'\n\nIn practice, PM often leads 'what to do' and 'who it is for,' while PJM leads 'how to do it' and 'when to finish.' Both need close collaboration: PM provides requirements and priorities, and PJM translates them into executable plans and manages the implementation process." 
+        },
+        { 
+          q: "Is Business English important for a PM?", 
+          a: "Very important, especially in OEM/ODM and international supply chain environments. Business English proficiency affects a PM's efficiency and precision in confirming client requirements, communicating technical specifications, negotiating contract terms, and participating in cross-border conference calls. In practice, good Business English reduces misunderstandings (e.g., spec details, acceptance criteria), shortens communication cycles, and gives the PM more leverage when negotiating delivery times or prices." 
+        },
+        { 
+          q: "What is special about the PM role in the OEM/ODM industry?", 
+          a: "In an OEM/ODM environment, a PM must act as both a client representative and a factory coordinator: understanding client brand requirements (appearance, function, cost limits) and translating them into manufacturable specifications, while also considering whether the manufacturing side (fixtures, testing processes, material acquisition, and capacity) can actually execute them.\n\nSpecific tasks include managing prototyping, verification testing (DVT, EVT, PVT), change control (ECR/ECN), and mass production (MP) introduction. Improper handling often leads to risks like cost overruns, unstable mass production quality, or forced shipment delays; therefore, PMs in OEM/ODM contexts must communicate more frequently with procurement, QA, and production lines and track ERP inventory/procurement status." 
+        },
+        { 
+          q: "What professional knowledge is needed to become a Product Manager in the tech industry?", 
+          a: "In the tech industry, a Product Manager needs to fully master the product lifecycle, from requirement analysis to feature planning. They must possess market and user research capabilities to gain insights into trends and competition and translate them into strategies; simultaneously, they need to be familiar with project management methods like Agile or Scrum to drive cross-functional collaboration.\n\nBusiness and financial fundamentals are also essential to ensure cost control and ROI evaluation. While coding isn't mandatory, basic technical knowledge is required to effectively communicate with engineers and understand core principles of software, cloud, and data." 
+        }
+      ]
+    },
+    references: {
+      title: "References",
+      subtitle: "Project sources and related links",
+      visit: "Visit Website",
+      links: [
+        { title: "104 Job Bank", desc: "Original job posting for PM/MPM Specialist position.", url: "https://www.104.com.tw/job/5z7to?jobsource=joblist_search", icon: <Briefcase /> },
+        { title: "Foxconn Official Site", desc: "Hon Hai Technology Group official website.", url: "https://www.honhai.com/en-us/", icon: <Globe /> },
+        { title: "Weii Software (Ref)", desc: "Reference material for workplace management and regulations.", url: "https://tw.weii.com.tw/h/DataDetail?key=3jf8r&cont=417349", icon: <FileSearch /> },
+        { title: "NRICM", desc: "National Research Institute of Chinese Medicine (Healthcare ref).", url: "https://www.nricm.edu.tw/p/405-1000-6805,c313.php", icon: <Building /> }
+      ]
+    }
+  }
+};
+
+const teamMembers = [
+  { 
+    id: 1, 
+    name: "Tina Lin", 
+    role: "Project Lead", 
+    color: "bg-rose-500", 
+    // Detail View Galaxy - NASA Image (Inside)
+    bgImage: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/NGC_4414_%28NASA-med%29.jpg/1200px-NGC_4414_%28NASA-med%29.jpg",
+    // Grid View Galaxy - Deep Blue Galaxy Image (Outside)
+    gridBgImage: "https://images.unsplash.com/photo-1464802686167-b939a6910659?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
+    desc: [
+      "暨大國際企業學系系學會副會長",
+      "2025「UI GreenMetric World University Rankings」全球綠色大學排名發佈會志工",
+      "第九屆台灣青年黑克松總召"
+    ],
+    videoId: "dTYX7XhcCyc",
+    image: "https://drive.google.com/thumbnail?id=13ePDFdaiF7ap2IbMQE-ZfHSnGwjP_42E&sz=w1000" 
+  },
+  { 
+    id: 2, 
+    name: "Jeremy Wang", 
+    role: "AI Engineer", 
+    color: "bg-indigo-500", 
+    bgImage: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/NGC_4414_%28NASA-med%29.jpg/1200px-NGC_4414_%28NASA-med%29.jpg",
+    gridBgImage: "https://images.unsplash.com/photo-1464802686167-b939a6910659?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
+    desc: "Specializes in computer vision and deep learning algorithms.",
+    image: "https://drive.google.com/thumbnail?id=1vRHR3nfRbmVJKK6KIQ7Lc2bFpQcn-iqx&sz=w1000" 
+  },
+  { 
+    id: 3, 
+    name: "Jenna Chang", 
+    role: "Frontend Developer", 
+    color: "bg-cyan-600", 
+    bgImage: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/NGC_4414_%28NASA-med%29.jpg/1200px-NGC_4414_%28NASA-med%29.jpg",
+    gridBgImage: "https://images.unsplash.com/photo-1464802686167-b939a6910659?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
+    desc: "Passionate about creating intuitive and responsive user interfaces.",
+    videoId: "Fac6ETE45Yk",
+    image: "https://drive.google.com/thumbnail?id=1ZkRecQag3X-XGMjl_qbQqdv6s-970AT5&sz=w1000" 
+  },
+  { 
+    id: 4, 
+    name: "Arthur Wang", 
+    role: "System Architect", 
+    color: "bg-sky-500", 
+    bgImage: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/NGC_4414_%28NASA-med%29.jpg/1200px-NGC_4414_%28NASA-med%29.jpg",
+    gridBgImage: "https://images.unsplash.com/photo-1464802686167-b939a6910659?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
+    desc: "Focuses on scalable cloud infrastructure and system security." 
+  }
+];
+
+// --- COMPONENTS DEFINITIONS ---
+
+const Navbar = ({ lang, setLang, theme, setTheme, currentTheme, onNavigate, t }) => {
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+  const handleLinkClick = (page) => {
+    onNavigate(page);
+    setIsMenuOpen(false);
+  };
+
+  return (
+    <nav className={`fixed top-0 w-full z-50 transition-all duration-300 ${currentTheme.nav}`}>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-16">
+          <div className="flex-shrink-0 flex items-center gap-2 cursor-pointer" onClick={() => handleLinkClick('home')}>
+             <div className="relative group">
+                <div className="absolute inset-0 bg-blue-500 blur-lg opacity-50 group-hover:opacity-100 transition-opacity rounded-full"></div>
+                <div className="w-8 h-8 bg-blue-600 rounded flex items-center justify-center text-white font-bold relative z-10">H</div>
+             </div>
+             <span className={`font-bold text-xl tracking-wider ${theme === 'dark' ? 'text-white' : 'text-blue-900'}`}>
+               HON HAI <span className="text-xs font-normal opacity-70">Tech Group</span>
+             </span>
+          </div>
+
+          <div className="hidden md:block">
+            <div className="ml-10 flex items-baseline space-x-4">
+              {['home', 'job', 'team', 'glossary', 'faq', 'references'].map((item) => (
+                <button
+                  key={item}
+                  onClick={() => handleLinkClick(item)}
+                  className={`px-3 py-2 rounded-md text-sm font-medium transition-all duration-300 hover:scale-105 ${
+                    currentTheme.text 
+                  } hover:bg-blue-500/10`}
+                >
+                  {t.nav[item]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="hidden md:flex items-center gap-4">
+            <button className={`p-2 rounded-full hover:bg-gray-500/20 ${currentTheme.text} transition-transform hover:scale-110`}>
+               <Search size={20} />
+            </button>
+            <button onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')} className={`p-2 rounded-full hover:bg-gray-500/20 ${currentTheme.text} transition-transform hover:rotate-12`}>
+              <div className="flex items-center gap-1 font-bold text-xs border border-current px-2 py-1 rounded">
+                <Globe size={14} /> {lang.toUpperCase()}
+              </div>
+            </button>
+            <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} className={`p-2 rounded-full hover:bg-gray-500/20 ${currentTheme.text} transition-transform hover:rotate-45`}>
+              {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
+            </button>
+          </div>
+
+          <div className="md:hidden flex items-center gap-2">
+             <button onClick={() => setIsMenuOpen(!isMenuOpen)} className={`p-2 ${currentTheme.text}`}>
+               {isMenuOpen ? <X /> : <Menu />}
+             </button>
+          </div>
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {isMenuOpen && (
+          <motion.div 
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className={`md:hidden overflow-hidden ${theme === 'dark' ? 'bg-slate-800' : 'bg-white'}`}
+          >
+            <div className="px-2 pt-2 pb-3 space-y-1 sm:px-3">
+              {['home', 'job', 'team', 'glossary', 'faq', 'references'].map((item) => (
+                <button key={item} onClick={() => handleLinkClick(item)} className={`block w-full text-left px-3 py-2 rounded-md text-base font-medium ${currentTheme.text} hover:bg-blue-500/20`}>
+                  {t.nav[item]}
+                </button>
+              ))}
+               <div className="flex gap-4 px-3 py-2">
+                  <button onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')} className="text-sm font-bold flex items-center gap-1"><Globe size={14} /> {lang === 'zh' ? 'English' : '中文'}</button>
+                  <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} className="text-sm font-bold flex items-center gap-1">{theme === 'dark' ? <><Sun size={14} /> Light</> : <><Moon size={14} /> Dark</>}</button>
+               </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </nav>
+  );
+};
+
+const HomePage = ({ t, theme, handleNavClick }) => (
+    <div className="relative h-screen flex flex-col justify-center items-center text-center px-4 pt-16 overflow-hidden">
+       <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] rounded-full blur-[100px] opacity-30 animate-pulse ${theme === 'dark' ? 'bg-cyan-500' : 'bg-blue-400'}`}></div>
+
+       <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.8 }} className="z-10 relative max-w-4xl">
+         <h1 className={`text-6xl md:text-8xl font-black mb-6 tracking-tighter drop-shadow-2xl ${theme === 'dark' ? 'text-transparent bg-clip-text bg-gradient-to-r from-white via-cyan-200 to-blue-400' : 'text-blue-900'}`}>{t.home.title}</h1>
+         <p className={`text-xl md:text-3xl mb-10 font-light tracking-wide ${theme === 'dark' ? 'text-cyan-100' : 'text-blue-700'}`}>{t.home.subtitle}</p>
+         
+         <button onClick={() => handleNavClick('job')} className={`group relative px-10 py-5 rounded-full font-bold text-xl overflow-hidden shadow-[0_0_20px_rgba(37,99,235,0.6)] transition-transform hover:scale-105 mx-auto flex items-center gap-3 ${theme === 'dark' ? 'bg-white text-blue-900' : 'bg-blue-600 text-white'}`}>
+           <span className="relative z-10 flex items-center gap-2">{t.home.cta} <ChevronDown size={24} className="group-hover:translate-y-1 transition-transform"/></span>
+           <div className={`absolute inset-0 opacity-0 group-hover:opacity-20 transition-opacity ${theme === 'dark' ? 'bg-blue-500' : 'bg-black'}`}></div>
+         </button>
+
+         <div className="mt-20 flex justify-center gap-4 flex-wrap">
+            {['EV', 'Digital Health', 'Robotics', 'AI', 'Semiconductors', '6G'].map((tech, i) => (
+               <motion.span 
+                 key={i} 
+                 initial={{ opacity: 0, y: 20 }}
+                 animate={{ opacity: 1, y: 0 }}
+                 transition={{ delay: 0.5 + i * 0.1 }}
+                 className={`text-sm font-mono border px-4 py-2 rounded-lg backdrop-blur-sm ${theme === 'dark' ? 'border-cyan-500/50 text-cyan-300 bg-slate-800/50 hover:bg-cyan-500/20' : 'border-blue-400/50 text-blue-600 bg-white/50 hover:bg-blue-100'} cursor-default transition-colors`}
+               >
+                 {tech}
+               </motion.span>
+            ))}
+         </div>
+       </motion.div>
+    </div>
+);
+
+const JobCard = ({ job, t, theme, currentTheme }) => {
+    const [viewMode, setViewMode] = useState('summary'); 
+    const [isOpen, setIsOpen] = useState(false);
+
+    return (
+      <motion.div 
+        layout
+        className={`rounded-2xl border ${currentTheme.card} overflow-visible relative transition-all duration-300 hover:shadow-[0_0_30px_rgba(0,191,255,0.15)] group ${isOpen ? 'z-50' : 'z-0'}`}
+        onMouseEnter={() => setIsOpen(true)}
+        onMouseLeave={() => setIsOpen(false)}
+      >
+        <div className="p-6 relative z-10">
+          <div className="flex justify-between items-start mb-4">
+            <div>
+              <h3 className={`text-2xl font-bold mb-2 ${currentTheme.primary} group-hover:text-blue-500 transition-colors`}>{job.title}</h3>
+              <div className="flex flex-wrap gap-2 text-sm opacity-80">
+                <span className="flex items-center gap-1"><MapPin size={14}/> {job.location}</span>
+                {job.tags.map((tag, i) => (
+                  <span key={i} className="bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/20">{tag}</span>
+                ))}
+              </div>
+            </div>
+            
+            <div className="relative">
+              <button 
+                className={`px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2 transition-colors ${viewMode !== 'summary' ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/30' : 'bg-gray-500/10 hover:bg-blue-500/20'}`}
+                onClick={(e) => { e.stopPropagation(); setIsOpen(!isOpen); }} 
+              >
+                {t.viewDetails} <ChevronDown size={14} className={`transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+              </button>
+              
+              <AnimatePresence>
+                {isOpen && (
+                  <motion.div 
+                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                    className={`absolute right-0 top-full mt-2 w-64 rounded-xl shadow-2xl z-50 overflow-hidden border backdrop-blur-xl ${theme === 'dark' ? 'bg-slate-800/95 border-cyan-500/30' : 'bg-white/95 border-blue-200'}`}
+                  >
+                    <div className="py-2">
+                      <button 
+                        onClick={() => { setViewMode('jd'); setIsOpen(false); }}
+                        className={`w-full text-left px-4 py-3 text-sm flex items-center gap-3 transition-colors ${viewMode === 'jd' ? 'bg-blue-500/20 text-blue-500 font-bold' : 'hover:bg-blue-500/10'}`}
+                      >
+                        <Briefcase size={18} /> {t.options.jd}
+                      </button>
+                      <button 
+                        onClick={() => { setViewMode('cb'); setIsOpen(false); }}
+                        className={`w-full text-left px-4 py-3 text-sm flex items-center gap-3 transition-colors ${viewMode === 'cb' ? 'bg-green-500/20 text-green-500 font-bold' : 'hover:bg-green-500/10'}`}
+                      >
+                        <Gift size={18} /> {t.options.cb}
+                      </button>
+                      {/* Added SKA Button */}
+                      {job.ska && (
+                        <button 
+                            onClick={() => { setViewMode('ska'); setIsOpen(false); }}
+                            className={`w-full text-left px-4 py-3 text-sm flex items-center gap-3 transition-colors ${viewMode === 'ska' ? 'bg-purple-500/20 text-purple-500 font-bold' : 'hover:bg-purple-500/10'}`}
+                        >
+                            <Award size={18} /> {t.options.ska}
+                        </button>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+
+          <div className="min-h-[150px]">
+            <AnimatePresence mode="wait">
+              {viewMode === 'summary' && (
+                <motion.div 
+                  key="summary"
+                  initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                >
+                  <p className="text-lg leading-relaxed opacity-90">{job.summary}</p>
+                </motion.div>
+              )}
+
+              {viewMode === 'jd' && (
+                <motion.div 
+                  key="jd"
+                  initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}
+                  className="bg-blue-500/5 p-5 rounded-xl border border-blue-500/20 shadow-inner"
+                >
+                  <h4 className="text-lg font-bold mb-4 flex items-center gap-2 text-blue-400"><Briefcase size={20}/> {job.jd.title}</h4>
+                  <ul className="space-y-4">
+                    {job.jd.items.map((item, idx) => (
+                      <li key={idx} className="text-sm">
+                        <strong className={`block text-base mb-1 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{item.header}</strong>
+                        <div className="flex gap-3">
+                          <div className="w-1 h-auto bg-blue-500 rounded-full opacity-50"></div>
+                          <p className="opacity-80 leading-relaxed">{item.content}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </motion.div>
+              )}
+
+              {viewMode === 'cb' && (
+                <motion.div 
+                  key="cb"
+                  initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}
+                  className="bg-green-500/5 p-5 rounded-xl border border-green-500/20 shadow-inner"
+                >
+                  <h4 className="text-lg font-bold mb-4 flex items-center gap-2 text-green-400"><DollarSign size={20}/> {job.cb.title}</h4>
+                  <ul className="space-y-4">
+                    {job.cb.items.map((item, idx) => (
+                      <li key={idx} className="text-sm">
+                        <strong className={`block text-base mb-1 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{item.header}</strong>
+                        <div className="flex gap-3">
+                           <div className="w-1 h-auto bg-green-500 rounded-full opacity-50"></div>
+                           <p className="opacity-80 leading-relaxed">{item.content}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </motion.div>
+              )}
+              
+              {/* New SKA Section */}
+              {viewMode === 'ska' && job.ska && (
+                <motion.div 
+                  key="ska"
+                  initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}
+                  className="bg-purple-500/5 p-5 rounded-xl border border-purple-500/20 shadow-inner"
+                >
+                  <h4 className="text-lg font-bold mb-4 flex items-center gap-2 text-purple-400"><Award size={20}/> {job.ska.title}</h4>
+                  <ul className="space-y-4">
+                    {job.ska.items.map((item, idx) => (
+                      <li key={idx} className="text-sm">
+                        <strong className={`block text-base mb-1 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{item.header}</strong>
+                        <div className="flex gap-3">
+                           <div className="w-1 h-auto bg-purple-500 rounded-full opacity-50"></div>
+                           <div className="opacity-80 leading-relaxed whitespace-pre-line">
+                               {Array.isArray(item.content) ? (
+                                   <ul className="list-none space-y-1">
+                                       {item.content.map((line, i) => <li key={i}>{line}</li>)}
+                                   </ul>
+                               ) : (
+                                   <p>{item.content}</p>
+                               )}
+                           </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+      </motion.div>
+    );
+};
+
+const JobPage = ({ t, theme, currentTheme }) => (
+    <div className="pt-24 pb-20 px-4 max-w-5xl mx-auto z-10 relative min-h-screen">
+       <div className="mb-10 text-center">
+          <motion.h2 initial={{ y:-20, opacity:0 }} animate={{ y:0, opacity:1 }} className={`text-5xl font-bold mb-4 ${currentTheme.primary}`}>{t.job.title}</motion.h2>
+          <motion.p initial={{ y:-20, opacity:0 }} animate={{ y:0, opacity:1 }} transition={{ delay: 0.2 }} className="opacity-80 text-xl">{t.job.subtitle}</motion.p>
+       </div>
+       
+       <div className="space-y-8">
+         {t.job.jobs.map((job) => (
+           <JobCard key={job.id} job={job} t={t.job} theme={theme} currentTheme={currentTheme} />
+         ))}
+       </div>
+    </div>
+);
+
+const TeamPage = ({ t, theme, currentTheme }) => {
+    const [selectedMember, setSelectedMember] = useState(null);
+    const [videoPlaying, setVideoPlaying] = useState(false);
+
+    useEffect(() => {
+      if(selectedMember) setVideoPlaying(false);
+    }, [selectedMember]);
+
+    // New "Full Page" Mode for Member Profile
+    if (selectedMember) {
+        return (
+            <motion.div 
+                initial={{ opacity: 0, y: 20 }} 
+                animate={{ opacity: 1, y: 0 }} 
+                exit={{ opacity: 0, y: -20 }}
+                className="pt-24 pb-20 px-4 max-w-6xl mx-auto z-10 relative min-h-screen"
+            >
+                <button 
+                    onClick={() => setSelectedMember(null)}
+                    className={`mb-8 flex items-center gap-2 font-bold transition-colors ${theme === 'dark' ? 'text-cyan-400 hover:text-white' : 'text-blue-600 hover:text-blue-800'}`}
+                >
+                    <ArrowLeft size={24} /> Back to Team
+                </button>
+
+                <div className={`rounded-3xl overflow-hidden shadow-2xl border ${currentTheme.card} ${theme === 'dark' ? 'bg-slate-900/80' : 'bg-white/80'}`}>
+                    {/* Header Image Area */}
+                    <div 
+                      className={`h-64 relative ${selectedMember.color}`}
+                    >
+                       {selectedMember.bgImage && (
+                         <img 
+                           src={selectedMember.bgImage} 
+                           alt="Background" 
+                           className="absolute inset-0 w-full h-full object-cover z-0"
+                         />
+                       )}
+                       {selectedMember.bgImage && <div className="absolute inset-0 bg-black/40 z-0" />}
+                       
+                       <div className="absolute -bottom-16 left-12 z-50">
+                         <div className={`w-32 h-32 rounded-full border-4 ${theme === 'dark' ? 'border-slate-900' : 'border-white'} ${!selectedMember.image ? selectedMember.color : 'bg-gray-200'} flex items-center justify-center text-white shadow-lg overflow-hidden`}>
+                            {selectedMember.image ? (
+                              <img 
+                                src={selectedMember.image} 
+                                alt={selectedMember.name} 
+                                className="w-full h-full object-cover"
+                                onError={(e) => { e.target.style.display = 'none'; e.target.nextSibling.style.display = 'flex'; }}
+                              />
+                            ) : (
+                              <User size={64} />
+                            )}
+                            <div style={{ display: selectedMember.image ? 'none' : 'flex' }} className={`w-full h-full items-center justify-center ${selectedMember.color}`}>
+                                <User size={64} />
+                            </div>
+                         </div>
+                       </div>
+                    </div>
+
+                    {/* Profile Content */}
+                    <div className="pt-20 px-12 pb-12">
+                      <div className="mb-8">
+                          <h2 className={`text-4xl font-bold mb-2 ${currentTheme.text}`}>{selectedMember.name}</h2>
+                          <p className={`text-xl font-medium opacity-80 flex items-center gap-2 ${currentTheme.primary}`}>
+                            <Zap size={20}/> {selectedMember.role}
+                          </p>
+                      </div>
+
+                      <div className="grid lg:grid-cols-3 gap-12">
+                          {/* Left Column: Video */}
+                          <div className="lg:col-span-2">
+                              {selectedMember.videoId ? (
+                                  <div className="aspect-video bg-black rounded-2xl overflow-hidden shadow-xl border border-gray-700 relative group">
+                                    {videoPlaying ? (
+                                       <iframe 
+                                          width="100%" 
+                                          height="100%" 
+                                          src={`https://www.youtube.com/embed/${selectedMember.videoId}?si=iLiCH_jzPPNy_Nk5&autoplay=1&mute=1&controls=1&rel=0`}
+                                          title="YouTube video player" 
+                                          frameBorder="0" 
+                                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" 
+                                          referrerPolicy="strict-origin-when-cross-origin" 
+                                          allowFullScreen
+                                          className="w-full h-full z-10 relative"
+                                        ></iframe>
+                                    ) : (
+                                       <div 
+                                          className="absolute inset-0 bg-cover bg-center cursor-pointer flex items-center justify-center group"
+                                          style={{ backgroundImage: `url(https://img.youtube.com/vi/${selectedMember.videoId}/maxresdefault.jpg)` }}
+                                          onClick={() => setVideoPlaying(true)}
+                                       >
+                                          <div className="absolute inset-0 bg-black/40 group-hover:bg-black/20 transition-colors"></div>
+                                          <div className="w-20 h-20 bg-red-600 rounded-full flex items-center justify-center text-white shadow-2xl transform group-hover:scale-110 transition-transform relative z-10">
+                                            <Play size={36} fill="white" className="ml-1" />
+                                          </div>
+                                          <p className="absolute bottom-4 text-white text-sm opacity-80">點擊播放影片</p>
+                                       </div>
+                                    )}
+                                  </div>
+                              ) : (
+                                  <div className="aspect-video bg-gray-800/50 rounded-2xl flex items-center justify-center border border-gray-700">
+                                      <div className="text-center opacity-50">
+                                          <Play size={48} className="mx-auto mb-2"/>
+                                          <p>No Video Available</p>
+                                      </div>
+                                  </div>
+                              )}
+                              
+                              {/* Fallback Link Button */}
+                              {selectedMember.videoId && (
+                                <div className="mt-4 flex flex-col items-end">
+                                    <p className={`text-xs mb-2 opacity-60 ${currentTheme.text}`}>
+                                      <span className="font-bold text-red-500 mr-1">注意：</span> 
+                                      若影片顯示錯誤 (Error 153)，是因預覽環境限制，請點擊下方按鈕觀看。
+                                    </p>
+                                    <a 
+                                        href={`https://www.youtube.com/watch?v=${selectedMember.videoId}`} 
+                                        target="_blank" 
+                                        rel="noopener noreferrer"
+                                        className={`flex items-center gap-2 px-6 py-3 rounded-lg bg-red-600 text-white hover:bg-red-700 transition shadow-lg text-sm font-bold transform hover:scale-105`}
+                                    >
+                                        <Youtube size={20} />
+                                        <span>前往 YouTube 觀看影片</span>
+                                        <ExternalLink size={16} className="ml-1" />
+                                    </a>
+                                </div>
+                              )}
+                          </div>
+
+                          {/* Right Column: Resume/Desc */}
+                          <div className={`p-8 rounded-2xl ${theme === 'dark' ? 'bg-white/5 border border-white/10' : 'bg-slate-100 border border-slate-200'}`}>
+                              <h3 className={`text-2xl font-bold mb-6 flex items-center gap-2 ${currentTheme.text}`}>
+                                  <FileText className="text-blue-500"/> Resume
+                              </h3>
+                              
+                              {Array.isArray(selectedMember.desc) ? (
+                                <ul className="space-y-4">
+                                    {selectedMember.desc.map((item, idx) => (
+                                      <li key={idx} className="flex items-start gap-3">
+                                          <CheckCircle size={18} className="text-green-500 mt-1 flex-shrink-0" />
+                                          <span className={`leading-relaxed ${currentTheme.text} opacity-90`}>{item}</span>
+                                      </li>
+                                    ))}
+                                </ul>
+                              ) : (
+                                <p className={`leading-relaxed ${currentTheme.text} opacity-90`}>{selectedMember.desc}</p>
+                              )}
+                          </div>
+                      </div>
+                    </div>
+                </div>
+            </motion.div>
+        );
+    }
+
+    // Default Team Grid View
+    return (
+      <div className="pt-24 pb-20 px-4 max-w-6xl mx-auto z-10 relative min-h-screen">
+        <div className="text-center mb-12">
+          <h2 className={`text-4xl font-bold mb-2 ${currentTheme.primary}`}>{t.team.title}</h2>
+          <p className={`text-xl opacity-80 ${currentTheme.text}`}>{t.team.subtitle}</p>
+        </div>
+        
+        {/* Team Grid */}
+        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+          {teamMembers.map((member) => (
+            <motion.div 
+              key={member.id}
+              onClick={() => setSelectedMember(member)}
+              initial={{ opacity: 0, scale: 0.9 }} 
+              animate={{ opacity: 1, scale: 1 }} 
+              whileHover={{ y: -10, boxShadow: "0 10px 30px -10px rgba(0,0,0,0.3)" }}
+              className={`rounded-2xl overflow-hidden border ${currentTheme.card} shadow-xl flex flex-col cursor-pointer transition-all duration-300 group`}
+            >
+              {/* Photo Area (Click Trigger) */}
+              <div 
+                className={`h-48 relative flex items-center justify-center overflow-hidden ${!member.gridBgImage ? member.color : ''} bg-cover bg-center`}
+                style={member.gridBgImage ? { backgroundImage: `url(${member.gridBgImage})` } : {}}
+              >
+                 {member.gridBgImage && <div className="absolute inset-0 bg-black/40 z-0" />}
+                 
+                 <div className="absolute inset-0 bg-black/10 group-hover:bg-black/30 transition-colors z-10" />
+                 {/* Decorative Circle Animation */}
+                 <div className="absolute w-64 h-64 bg-white/10 rounded-full scale-0 group-hover:scale-150 transition-transform duration-700 ease-out z-10"></div>
+                 
+                 {/* Main Avatar Icon or Image */}
+                 <div className={`w-24 h-24 rounded-full bg-white/20 backdrop-blur-md border-2 border-white/50 flex items-center justify-center text-white shadow-lg group-hover:scale-110 transition-transform duration-300 relative z-20 overflow-hidden ${!member.image ? member.color : ''}`}>
+                    {member.image ? (
+                      <img 
+                        src={member.image} 
+                        alt={member.name} 
+                        className="w-full h-full object-cover"
+                        onError={(e) => { e.target.onerror = null; e.target.style.display = 'none'; e.target.nextSibling.style.display = 'flex'; }} 
+                      />
+                    ) : (
+                      <User size={48} />
+                    )}
+                    <div style={{ display: member.image ? 'none' : 'flex' }} className="w-full h-full items-center justify-center">
+                        <User size={48} />
+                    </div>
+                 </div>
+                 
+                 {/* Hint Icon */}
+                 <div className="absolute bottom-4 right-4 bg-white/20 p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity translate-y-2 group-hover:translate-y-0 duration-300 z-20">
+                    <Play size={16} fill="white" className="text-white" />
+                 </div>
+              </div>
+
+              {/* Basic Info */}
+              <div className="p-6 flex-grow flex flex-col items-center text-center relative z-10">
+                <h3 className={`text-xl font-bold mb-1 ${currentTheme.text}`}>{member.name}</h3>
+                <p className={`text-sm font-medium opacity-70 ${theme === 'dark' ? 'text-cyan-300' : 'text-blue-600'}`}>{member.role}</p>
+              </div>
+            </motion.div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const GlossaryPage = ({ t, theme, currentTheme }) => {
+    const [filter, setFilter] = useState('');
+    const filteredTerms = t.glossary.terms.filter(item => 
+      item.term.toLowerCase().includes(filter.toLowerCase()) || 
+      item.def.toLowerCase().includes(filter.toLowerCase())
+    );
+    return (
+      <div className="pt-24 pb-20 px-4 max-w-4xl mx-auto z-10 relative min-h-screen">
+         <div className={`p-8 rounded-3xl border ${currentTheme.card} min-h-[600px] shadow-2xl`}>
+           <div className="flex flex-col md:flex-row justify-between items-center mb-10 gap-6">
+             <h2 className={`text-3xl font-bold flex items-center gap-3 ${currentTheme.primary}`}><Book /> {t.glossary.title}</h2>
+             <div className="relative w-full md:w-72 group">
+               <div className={`absolute -inset-0.5 rounded-full blur opacity-30 group-hover:opacity-75 transition duration-500 ${theme === 'dark' ? 'bg-gradient-to-r from-cyan-400 to-blue-600' : 'bg-blue-300'}`}></div>
+               <input type="text" placeholder={t.glossary.searchPlaceholder} value={filter} onChange={(e) => setFilter(e.target.value)} className={`relative w-full pl-12 pr-6 py-3 rounded-full border bg-opacity-50 focus:outline-none backdrop-blur-sm transition-all ${theme === 'dark' ? 'border-slate-600 bg-slate-900 text-white placeholder-slate-400 focus:border-cyan-400' : 'border-blue-200 bg-white text-slate-800 placeholder-blue-300 focus:border-blue-400'}`} />
+               <Search className={`absolute left-4 top-3.5 transition-colors ${theme === 'dark' ? 'text-slate-400 group-hover:text-cyan-400' : 'text-blue-300 group-hover:text-blue-500'}`} size={20} />
+             </div>
+           </div>
+           <div className="space-y-6">
+             {filteredTerms.length > 0 ? filteredTerms.map((item, idx) => (
+               <motion.div key={idx} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: idx * 0.1 }} className={`p-6 rounded-2xl border transition-all duration-300 hover:translate-x-2 ${theme === 'dark' ? 'bg-slate-800/50 border-slate-700 hover:border-cyan-500/50 hover:bg-slate-800' : 'bg-white/60 border-blue-100 hover:border-blue-300 hover:bg-white'}`}>
+                 <h3 className={`text-xl font-bold mb-3 flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-blue-900'}`}>
+                   <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                   {item.term}
+                 </h3>
+                 <p className={`text-lg leading-relaxed opacity-80 ${currentTheme.text} whitespace-pre-line`}>{item.def}</p>
+               </motion.div>
+             )) : <div className="text-center py-20 opacity-50 text-xl">No terms found.</div>}
+           </div>
+         </div>
+      </div>
+    );
+  };
+
+  const FAQPage = ({ t, theme, currentTheme, lang }) => {
+    const [messages, setMessages] = useState([{ id: 1, sender: 'bot', text: lang === 'zh' ? '您好！我是鴻海招募助手 (Gemini AI)，請問有什麼我可以幫您的？' : 'Hello! I am Foxconn Recruiter (Gemini AI). How can I help you?' }]);
+    const [input, setInput] = useState('');
+    const [openFaq, setOpenFaq] = useState(null);
+    const [isLoading, setIsLoading] = useState(false);
+    const scrollRef = useRef(null);
+
+    useEffect(() => {
+        if (scrollRef.current) {
+            scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+        }
+    }, [messages]);
+
+    const handleSend = async (e) => {
+      e.preventDefault();
+      if (!input.trim()) return;
+
+      const userMsg = { id: Date.now(), sender: 'user', text: input };
+      setMessages(prev => [...prev, userMsg]);
+      setInput('');
+      setIsLoading(true);
+
+      const apiKey = ""; // API key should be injected by environment
+
+      // Simple exponential backoff implementation
+      const fetchGemini = async (retries = 3, delay = 1000) => {
+        try {
+            const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                  contents: [{ parts: [{ text: input }] }],
+                  systemInstruction: { parts: [{ text: "你是鴻海科技集團(Foxconn)的專業招募助手。請用繁體中文回答。態度要專業、熱情。請回答關於鴻海職缺、福利、公司文化等問題。如果不清楚，請建議聯繫 HR。" }] }
+              })
+          });
+
+          if (!response.ok) {
+             throw new Error(`HTTP Error: ${response.status}`);
+          }
+          return await response.json();
+        } catch (err) {
+            if (retries > 0) {
+                await new Promise(resolve => setTimeout(resolve, delay));
+                return fetchGemini(retries - 1, delay * 2);
+            }
+            throw err;
+        }
+      };
+
+      try {
+          const data = await fetchGemini();
+          const botText = data.candidates?.[0]?.content?.parts?.[0]?.text || "抱歉，我無法理解您的問題。";
+          setMessages(prev => [...prev, { id: Date.now() + 1, sender: 'bot', text: botText }]);
+      } catch (error) {
+          console.error("Gemini API Error:", error);
+          setMessages(prev => [...prev, { id: Date.now() + 1, sender: 'bot', text: "連線不穩定，請稍後再試 (API Key 可能未設定或額度不足)。" }]);
+      } finally {
+          setIsLoading(false);
+      }
+    };
+
+    return (
+      <div className="pt-24 pb-20 px-4 max-w-6xl mx-auto z-10 relative min-h-screen grid lg:grid-cols-2 gap-8">
+         <div className={`p-8 rounded-3xl border ${currentTheme.card} h-fit`}>
+            <h2 className={`text-3xl font-bold mb-8 ${currentTheme.primary}`}>{t.faq.title}</h2>
+            <div className="space-y-4">
+              {t.faq.faqs.map((faq, idx) => (
+                <div key={idx} className={`border rounded-xl overflow-hidden transition-all duration-300 ${theme === 'dark' ? 'border-slate-700 hover:border-cyan-500/50' : 'border-blue-100 hover:border-blue-300'}`}>
+                   <button onClick={() => setOpenFaq(openFaq === idx ? null : idx)} className={`w-full text-left px-6 py-4 font-bold text-lg flex justify-between items-center transition-colors ${theme === 'dark' ? 'hover:bg-slate-800' : 'hover:bg-blue-50'}`}>{faq.q} {openFaq === idx ? <ChevronUp size={20} /> : <ChevronDown size={20} />}</button>
+                   <AnimatePresence>{openFaq === idx && <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className={`px-6 py-4 text-base opacity-80 leading-relaxed border-t ${theme === 'dark' ? 'border-slate-700 bg-slate-800/50' : 'border-blue-100 bg-blue-50/50'} whitespace-pre-line`}>{faq.a}</motion.div>}</AnimatePresence>
+                </div>
+              ))}
+            </div>
+         </div>
+         <div className={`flex flex-col h-[650px] rounded-3xl border overflow-hidden shadow-2xl ${currentTheme.card}`}>
+            <div className={`p-5 border-b font-bold flex items-center gap-3 text-lg ${theme === 'dark' ? 'bg-slate-800/80 border-slate-700' : 'bg-blue-50/80 border-blue-100 text-blue-900'}`}>
+              <div className="relative">
+                <div className="w-3 h-3 rounded-full bg-green-500 relative z-10"></div>
+                <div className="absolute inset-0 bg-green-500 rounded-full animate-ping opacity-75"></div>
+              </div>
+              {t.faq.botName}
+            </div>
+            <div ref={scrollRef} className="flex-1 overflow-y-auto p-6 space-y-6 bg-opacity-50">
+               {messages.map((msg) => (
+                 <div key={msg.id} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
+                    <div className={`max-w-[85%] px-5 py-3 rounded-2xl text-base shadow-sm ${msg.sender === 'user' ? 'bg-blue-600 text-white rounded-br-none' : `${theme === 'dark' ? 'bg-slate-700 text-white' : 'bg-white text-slate-800 shadow-md border border-slate-100'} rounded-bl-none`}`}>{msg.text}</div>
+                 </div>
+               ))}
+               {isLoading && (
+                  <div className="flex justify-start">
+                      <div className={`px-5 py-3 rounded-2xl ${theme === 'dark' ? 'bg-slate-700' : 'bg-white border border-slate-100'} flex items-center gap-2`}>
+                          <Loader2 className="animate-spin" size={16} /> 思考中...
+                      </div>
+                  </div>
+               )}
+            </div>
+            <form onSubmit={handleSend} className={`p-5 border-t flex gap-3 ${theme === 'dark' ? 'border-slate-700 bg-slate-800/50' : 'border-blue-100 bg-white/50'}`}>
+               <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={t.faq.chatPlaceholder} className={`flex-1 px-6 py-3 rounded-full border bg-transparent focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${theme === 'dark' ? 'border-slate-600 text-white placeholder-slate-500 bg-slate-900/50' : 'border-blue-200 bg-white'}`} disabled={isLoading} />
+               <button type="submit" disabled={isLoading} className="p-3 bg-blue-600 rounded-full text-white hover:bg-blue-700 transition-transform hover:scale-105 shadow-lg shadow-blue-500/30 disabled:opacity-50 disabled:cursor-not-allowed"><Send size={20} /></button>
+            </form>
+         </div>
+      </div>
+    );
+  };
+
+  const ReferencesPage = ({ t, theme, currentTheme }) => (
+    <div className="pt-24 pb-20 px-4 max-w-6xl mx-auto z-10 relative min-h-screen">
+      <div className="text-center mb-12">
+        <h2 className={`text-4xl font-bold mb-2 ${currentTheme.primary}`}>{t.references.title}</h2>
+        <p className={`text-xl opacity-80 ${currentTheme.text}`}>{t.references.subtitle}</p>
+      </div>
+      
+      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {t.references.links.map((link, idx) => (
+          <motion.a 
+            key={idx}
+            href={link.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            initial={{ opacity: 0, y: 20 }} 
+            animate={{ opacity: 1, y: 0 }} 
+            transition={{ delay: idx * 0.1 }}
+            className={`block p-6 rounded-2xl border transition-all duration-300 hover:-translate-y-2 hover:shadow-xl group ${currentTheme.card}`}
+          >
+            <div className="flex items-start justify-between mb-4">
+              <div className={`p-3 rounded-xl ${theme === 'dark' ? 'bg-slate-700 text-cyan-400' : 'bg-blue-100 text-blue-600'}`}>
+                {link.icon}
+              </div>
+              <ExternalLink size={18} className="opacity-50 group-hover:opacity-100 transition-opacity" />
+            </div>
+            <h3 className={`text-xl font-bold mb-2 group-hover:text-blue-500 transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
+              {link.title}
+            </h3>
+            <p className={`text-sm leading-relaxed opacity-70 ${currentTheme.text}`}>
+              {link.desc}
+            </p>
+            <div className={`mt-4 text-sm font-bold flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 ${theme === 'dark' ? 'text-cyan-400' : 'text-blue-600'}`}>
+              {t.references.visit} <ChevronUp className="rotate-90" size={16} />
+            </div>
+          </motion.a>
+        ))}
+      </div>
+    </div>
+  );
+
+  const AdminModal = ({ isOpen, onClose, viewCount, theme, currentTheme }) => (
+    <AnimatePresence>
+        {isOpen && (
+            <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+                onClick={() => onClose(false)}
+            >
+                <motion.div
+                    initial={{ scale: 0.9, y: 20 }}
+                    animate={{ scale: 1, y: 0 }}
+                    exit={{ scale: 0.9, y: 20 }}
+                    className={`w-full max-w-sm p-6 rounded-2xl shadow-2xl border ${theme === 'dark' ? 'bg-slate-900 border-cyan-500' : 'bg-white border-blue-200'}`}
+                    onClick={e => e.stopPropagation()}
+                >
+                    <div className="flex justify-between items-center mb-6">
+                        <h3 className={`text-xl font-bold flex items-center gap-2 ${theme === 'dark' ? 'text-cyan-400' : 'text-blue-600'}`}>
+                            <Activity size={24} /> Backend Monitor
+                        </h3>
+                        <button onClick={() => onClose(false)} className="p-1 hover:bg-gray-500/20 rounded-full transition">
+                            <X size={20} className={currentTheme.text} />
+                        </button>
+                    </div>
+
+                    <div className={`p-6 rounded-xl border flex flex-col items-center justify-center mb-4 ${theme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-blue-50 border-blue-100'}`}>
+                        <span className={`text-sm font-medium mb-2 opacity-70 ${currentTheme.text}`}>Total Page Views</span>
+                        <div className="flex items-center gap-3">
+                            <Eye size={32} className={theme === 'dark' ? 'text-cyan-400' : 'text-blue-600'} />
+                            <span className={`text-5xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
+                                {viewCount ? viewCount.toLocaleString() : 0}
+                            </span>
+                        </div>
+                    </div>
+                    
+                    <p className={`text-xs text-center opacity-50 ${currentTheme.text}`}>
+                        Real-time data from Firestore Database
+                    </p>
+                </motion.div>
+            </motion.div>
+        )}
+    </AnimatePresence>
+  );
+
+  const CyberBackground = ({ theme }) => {
+    const canvasRef = useRef(null);
+    const mouseRef = useRef({ x: 0, y: 0 });
+
+    useEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        canvas.width = width;
+        canvas.height = height;
+
+        // Config
+        const particleCount = width < 768 ? 60 : 150;
+        const connectionDist = 150;
+        const mouseDist = 200;
+        
+        // Colors
+        const isDark = theme === 'dark';
+        const primaryColor = isDark ? { r: 0, g: 191, b: 255 } : { r: 0, g: 71, b: 171 }; // Cyan vs Deep Blue
+        const secondaryColor = isDark ? { r: 255, g: 0, b: 150 } : { r: 0, g: 150, b: 255 };
+
+        let particles = [];
+
+        class Particle {
+        constructor() {
+            this.x = Math.random() * width;
+            this.y = Math.random() * height;
+            this.vx = (Math.random() - 0.5) * 1.5;
+            this.vy = (Math.random() - 0.5) * 1.5;
+            this.size = Math.random() * 2 + 1;
+            this.pulse = Math.random() * Math.PI; // For breathing effect
+            this.colorType = Math.random() > 0.8 ? 'secondary' : 'primary'; // 20% accent particles
+        }
+
+        update() {
+            this.x += this.vx;
+            this.y += this.vy;
+
+            // Bounce
+            if (this.x < 0 || this.x > width) this.vx *= -1;
+            if (this.y < 0 || this.y > height) this.vy *= -1;
+
+            // Mouse interaction (Repel or Attract? Let's attract lightly)
+            const dx = mouseRef.current.x - this.x;
+            const dy = mouseRef.current.y - this.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            
+            if (dist < mouseDist) {
+            const forceDirectionX = dx / dist;
+            const forceDirectionY = dy / dist;
+            const force = (mouseDist - dist) / mouseDist;
+            this.vx += forceDirectionX * force * 0.05;
+            this.vy += forceDirectionY * force * 0.05;
+            }
+
+            // Friction
+            this.vx *= 0.99;
+            this.vy *= 0.99;
+            
+            // Pulse
+            this.pulse += 0.05;
+        }
+
+        draw() {
+            const rgb = this.colorType === 'primary' ? primaryColor : secondaryColor;
+            const alpha = Math.abs(Math.sin(this.pulse)) * 0.5 + 0.3; // Breathing alpha
+            
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
+            
+            // Glow effect
+            ctx.shadowBlur = isDark ? 15 : 5;
+            ctx.shadowColor = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.8)`;
+            
+            ctx.fill();
+            ctx.shadowBlur = 0; // Reset
+        }
+        }
+
+        const init = () => {
+        particles = [];
+        for (let i = 0; i < particleCount; i++) {
+            particles.push(new Particle());
+        }
+        };
+
+        const animate = () => {
+        ctx.clearRect(0, 0, width, height);
+        
+        // Draw Background Gradient
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+        if (isDark) {
+            bgGrad.addColorStop(0, '#0f172a'); // Slate 900
+            bgGrad.addColorStop(1, '#020617'); // Slate 950
+        } else {
+            bgGrad.addColorStop(0, '#f0f9ff'); // Blue 50
+            bgGrad.addColorStop(1, '#ffffff'); // White
+        }
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Update and Draw Particles
+        particles.forEach(p => {
+            p.update();
+            p.draw();
+        });
+
+        // Draw Connections
+        particles.forEach((p1, index) => {
+            // Connect to mouse
+            const distMouse = Math.sqrt((p1.x - mouseRef.current.x) ** 2 + (p1.y - mouseRef.current.y) ** 2);
+            if (distMouse < mouseDist) {
+                ctx.beginPath();
+                const rgb = p1.colorType === 'primary' ? primaryColor : secondaryColor;
+                ctx.strokeStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${1 - distMouse/mouseDist})`;
+                ctx.lineWidth = 1;
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(mouseRef.current.x, mouseRef.current.y);
+                ctx.stroke();
+            }
+
+            // Connect to other particles
+            for (let j = index + 1; j < particles.length; j++) {
+            const p2 = particles[j];
+            const dist = Math.sqrt((p1.x - p2.x) ** 2 + (p1.y - p2.y) ** 2);
+
+            if (dist < connectionDist) {
+                ctx.beginPath();
+                const rgb = p1.colorType === 'primary' ? primaryColor : secondaryColor;
+                const alpha = 1 - (dist / connectionDist);
+                ctx.strokeStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha * 0.5})`;
+                ctx.lineWidth = 0.5;
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+                ctx.stroke();
+            }
+            }
+        });
+
+        requestAnimationFrame(animate);
+        };
+
+        const handleResize = () => {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width;
+        canvas.height = height;
+        init();
+        };
+
+        const handleMouseMove = (e) => {
+        mouseRef.current = { x: e.clientX, y: e.clientY };
+        };
+
+        window.addEventListener('resize', handleResize);
+        window.addEventListener('mousemove', handleMouseMove);
+        
+        init();
+        animate();
+
+        return () => {
+        window.removeEventListener('resize', handleResize);
+        window.removeEventListener('mousemove', handleMouseMove);
+        };
+    }, [theme]);
+
+    return <canvas ref={canvasRef} className="fixed inset-0 z-0 pointer-events-none" />;
+};
+
+export default function FoxconnProject() {
+  const [lang, setLang] = useState('zh');
+  const [theme, setTheme] = useState('dark');
+  const [currentPage, setCurrentPage] = useState('home');
+  
+  // Admin & Analytics State
+  const [user, setUser] = useState(null);
+  const [viewCount, setViewCount] = useState(0);
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const hasIncremented = useRef(false);
+
+  const t = translations[lang];
+
+  // --- Firebase Auth & View Tracking ---
+  useEffect(() => {
+    // 1. Authenticate
+    const initAuth = async () => {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+    };
+    initAuth();
+
+    const unsubscribeAuth = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      
+      // 2. Increment View Count (Once per session load)
+      if (currentUser && !hasIncremented.current) {
+        hasIncremented.current = true;
+        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'stats', 'page_views');
+        
+        // Use setDoc with merge to create if not exists, then update
+        setDoc(docRef, { last_updated: new Date() }, { merge: true }).then(() => {
+            updateDoc(docRef, { count: increment(1) });
+        });
+      }
+    });
+
+    return () => unsubscribeAuth();
+  }, []);
+
+  // 3. Listen for View Count Changes (Real-time)
+  useEffect(() => {
+    if (!user) return;
+    
+    const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'stats', 'page_views');
+    const unsubscribeSnapshot = onSnapshot(docRef, (docSnap) => {
+      if (docSnap.exists()) {
+        setViewCount(docSnap.data().count || 0);
+      }
+    }, (error) => {
+        console.error("Error fetching stats:", error);
+    });
+
+    return () => unsubscribeSnapshot();
+  }, [user]);
+
+
+  const themeClasses = {
+    dark: {
+      bg: "bg-slate-900",
+      text: "text-white",
+      card: "bg-slate-800/80 border-slate-700 backdrop-blur-md", // Added blur
+      primary: "text-cyan-400",
+      accent: "bg-blue-600 hover:bg-blue-700",
+      nav: "bg-slate-900/80 backdrop-blur-lg border-b border-slate-700" // More transparency
+    },
+    light: {
+      bg: "bg-blue-50",
+      text: "text-slate-900",
+      card: "bg-white/80 border-blue-200 shadow-lg backdrop-blur-md", // Added blur
+      primary: "text-blue-700",
+      accent: "bg-blue-600 hover:bg-blue-700 text-white",
+      nav: "bg-white/80 backdrop-blur-lg border-b border-blue-100" // More transparency
+    }
+  };
+
+  const currentTheme = themeClasses[theme];
+
+  const handleNavClick = (page) => {
+    setCurrentPage(page);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <div className={`min-h-screen w-full transition-colors duration-500 relative ${currentTheme.bg} ${currentTheme.text} font-sans selection:bg-cyan-500 selection:text-white`}>
+      <CyberBackground theme={theme} />
+      <Navbar 
+        lang={lang} 
+        setLang={setLang} 
+        theme={theme} 
+        setTheme={setTheme} 
+        currentTheme={currentTheme} 
+        onNavigate={handleNavClick} 
+        t={t} 
+      />
+      <AdminModal 
+        isOpen={isAdminOpen} 
+        onClose={setIsAdminOpen} 
+        viewCount={viewCount} 
+        theme={theme} 
+        currentTheme={currentTheme} 
+      />
+      <main className="relative">
+        <AnimatePresence mode="wait">
+          {currentPage === 'home' && <motion.div key="home" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}}><HomePage t={t} theme={theme} handleNavClick={handleNavClick} /></motion.div>}
+          {currentPage === 'job' && <motion.div key="job" initial={{opacity:0, x:20}} animate={{opacity:1, x:0}} exit={{opacity:0, x:-20}}><JobPage t={t} theme={theme} currentTheme={currentTheme} /></motion.div>}
+          {currentPage === 'team' && <motion.div key="team" initial={{opacity:0, x:20}} animate={{opacity:1, x:0}} exit={{opacity:0, x:-20}}><TeamPage t={t} theme={theme} currentTheme={currentTheme} /></motion.div>}
+          {currentPage === 'glossary' && <motion.div key="glossary" initial={{opacity:0, x:20}} animate={{opacity:1, x:0}} exit={{opacity:0, x:-20}}><GlossaryPage t={t} theme={theme} currentTheme={currentTheme} /></motion.div>}
+          {currentPage === 'faq' && <motion.div key="faq" initial={{opacity:0, x:20}} animate={{opacity:1, x:0}} exit={{opacity:0, x:-20}}><FAQPage t={t} theme={theme} currentTheme={currentTheme} lang={lang} /></motion.div>}
+          {currentPage === 'references' && <motion.div key="references" initial={{opacity:0, x:20}} animate={{opacity:1, x:0}} exit={{opacity:0, x:-20}}><ReferencesPage t={t} theme={theme} currentTheme={currentTheme} /></motion.div>}
+        </AnimatePresence>
+      </main>
+      <footer className={`fixed bottom-0 left-0 w-full z-40 py-4 text-center text-sm border-t backdrop-blur-md flex justify-center items-center gap-4 ${theme === 'dark' ? 'border-slate-800 bg-slate-900/80 text-slate-400' : 'border-blue-100 bg-white/80 text-slate-600'}`}>
+         <span>&copy; 2025 Term Project Mockup | Designed for Hon Hai Intro</span>
+         <button onClick={() => setIsAdminOpen(true)} className="opacity-20 hover:opacity-100 transition-opacity p-1">
+            <Lock size={12} />
+         </button>
+      </footer>
+    </div>
+  );
+}
+
